@@ -1,0 +1,135 @@
+{
+  "theme_and_archetype": {
+    "theme": "LIGHT",
+    "archetype": "Archetype 1 (Organic & Earthy)",
+    "description": "A trustworthy, citizen-centric civic reporting app. The organic and earthy tones reflect the tropical heritage of Cebu (warm sand, ocean blue, terracotta), offering a welcoming, accessible, and grounded interface for citizens to connect with their local government."
+  },
+  "typography": {
+    "font_family": {
+      "headings": "Manrope",
+      "body": "DM Sans"
+    },
+    "hierarchy_rules": {
+      "h1": "text-4xl font-black tracking-tighter text-slate-900",
+      "h2": "text-2xl font-extrabold tracking-tight text-slate-800",
+      "h3": "text-xl font-bold text-slate-800",
+      "h4": "text-lg font-bold text-slate-800",
+      "body": "text-base text-slate-600",
+      "small": "text-sm text-slate-500",
+      "label": "text-xs font-bold uppercase tracking-widest text-slate-400"
+    }
+  },
+  "colors": {
+    "background": {
+      "base": "#FAFAF7",
+      "surface": "#FFFFFF",
+      "overlay": "rgba(0, 0, 0, 0.4)"
+    },
+    "primary": {
+      "DEFAULT": "#08415C",
+      "hover": "#0A567A",
+      "foreground": "#FFFFFF"
+    },
+    "secondary": {
+      "DEFAULT": "#E05A47",
+      "hover": "#F06B58",
+      "foreground": "#FFFFFF"
+    },
+    "status": {
+      "pending": {
+        "bg": "#FEF3C7",
+        "text": "#B45309"
+      },
+      "in_progress": {
+        "bg": "#DBEAFE",
+        "text": "#1D4ED8"
+      },
+      "resolved": {
+        "bg": "#DCFCE7",
+        "text": "#15803D"
+      }
+    },
+    "text": {
+      "primary": "#1E293B",
+      "secondary": "#64748B",
+      "inverse": "#FFFFFF"
+    },
+    "border": "#E2E8F0"
+  },
+  "layout_and_spacing": {
+    "philosophy": "Generous Spacing Philosophy. App uses mobile-first dimensions for Expo React Native.",
+    "spacing_scale": "Use p-4, p-6. Forms and lists use gap-4 or gap-6.",
+    "mobile_container": "flex-1 bg-[#FAFAF7]",
+    "alignment": "Left-align dense text and form labels. Center-align splash and success states."
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-[#08415C] rounded-xl py-4 px-6 flex-row items-center justify-center gap-2",
+      "secondary": "bg-white border-2 border-[#08415C] rounded-xl py-4 px-6 flex-row items-center justify-center gap-2",
+      "ghost": "bg-transparent rounded-xl py-3 px-4 flex-row items-center justify-center gap-2"
+    },
+    "text": {
+      "primary_btn_text": "text-white font-bold text-center",
+      "secondary_btn_text": "text-[#08415C] font-bold text-center"
+    },
+    "cards": {
+      "report_item": "bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex-col gap-3",
+      "metric": "bg-white p-4 rounded-2xl border border-slate-200 flex-col items-center justify-center gap-1"
+    },
+    "inputs": {
+      "text": "w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-base text-slate-800",
+      "photo_upload": "w-full h-40 bg-slate-100 border-2 border-dashed border-slate-300 rounded-xl flex-col items-center justify-center gap-2"
+    },
+    "badges": {
+      "category": "px-3 py-1 rounded-full bg-slate-100 flex-row items-center",
+      "category_text": "text-xs font-bold text-slate-600 uppercase tracking-wider",
+      "department": "px-3 py-1 rounded-full bg-[#08415C]/10 flex-row items-center",
+      "department_text": "text-xs font-bold text-[#08415C] uppercase tracking-wider"
+    },
+    "bottom_navigation": {
+      "container": "absolute bottom-0 w-full bg-white border-t border-slate-200 flex-row justify-around items-center h-20 pb-4 pt-2",
+      "item": "flex-col items-center justify-center gap-1",
+      "fab": "absolute -top-6 bg-[#E05A47] rounded-full p-4 shadow-lg border-4 border-white"
+    }
+  },
+  "screens_and_flow": {
+    "splash_onboarding": "Full screen cover ImageBackground (Cebu skyline) with black/40 overlay View. Bottom View (bg-white rounded-t-3xl p-8) with H1 title, descriptive text, and 'Get Started' primary button.",
+    "auth": "Clean white background. Logo/Icon top center. Large input fields. 'Continue with Google' button using secondary style with Google icon.",
+    "home_feed": "Sticky header with 'Cebu Civic Connect' and profile avatar. FlatList of report cards. Each card shows a thumbnail image, category badge, relative time, status badge, and location text.",
+    "map_view": "Full screen react-native-maps or react-native-leaflet. Search/filter bar absolute positioned at top. Custom map markers using primary color. Bottom sheet for report summary.",
+    "submit_report": "ScrollView form. Prominent 'Take Photo' area. Auto-location field with 'Detecting...' state. Category chip selector (horizontal ScrollView). Submit button at bottom.",
+    "report_detail": "Large hero image carousel at top. Content area overlapping image slightly (rounded-t-3xl bg-white p-6 -mt-6). Status timeline showing progression. Comments thread at bottom.",
+    "my_reports": "Tabbed view (Active vs Resolved). FlatList of personal reports."
+  },
+  "motion_and_interactions": {
+    "page_transitions": "Use react-navigation standard slide transitions.",
+    "micro_interactions": "Use TouchableOpacity or Pressable for active opacity feedback on buttons and cards."
+  },
+  "icons_and_assets": {
+    "icon_library": "@expo/vector-icons (Lucide or Ionicons preferred)",
+    "image_urls": {
+      "splash_background": {
+        "url": "https://images.unsplash.com/photo-1615989387035-f78b2fc7c46d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzV8MHwxfHNlYXJjaHwzfHxjZWJ1JTIwY2l0eXxlbnwwfHx8fDE3ODEzMjU0NDN8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Cebu City skyline during sunset. Use as the main background for Splash/Onboarding screen."
+      },
+      "demo_report_1": {
+        "url": "https://images.unsplash.com/photo-1777837673694-78fb68620de1?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwyfHxyb2FkJTIwcG90aG9sZXxlbnwwfHx8fDE3ODEzMjU0NDN8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Pothole on road. Use as mock data for an infrastructure report."
+      },
+      "demo_report_2": {
+        "url": "https://images.unsplash.com/photo-1762805545352-4ac5355b0f0b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODF8MHwxfHNlYXJjaHwyfHxzdHJlZXQlMjBnYXJiYWdlfGVufDB8fHx8MTc4MTMyNTQ0M3ww&ixlib=rb-4.1.0&q=85",
+        "description": "Garbage issue. Use as mock data for a sanitation report."
+      }
+    }
+  },
+  "instructions_to_main_agent": [
+    "CRITICAL TECH STACK: Build the frontend as an Expo React Native app using NativeWind (Tailwind for React Native). Use <View>, <Text>, <TouchableOpacity>, <Image>, <ScrollView> instead of html tags like <div>, <span>.",
+    "Do NOT use HTML tags anywhere. This is a React Native environment.",
+    "NAVIGATION: Use expo-router or react-navigation for screen management, implementing a bottom tab navigator.",
+    "MAP INTEGRATION: Use react-native-maps or react-native-leaflet-view for the Map view. Do not use react-leaflet which is for web.",
+    "MOCK DATA: Implement a robust set of mock reports using the provided demo image URLs. Include different statuses, categories, and Cebu-specific coordinates for the map.",
+    "ICONS: Import icons from @expo/vector-icons (e.g., import { LucideIcon } from 'lucide-react-native' or similar supported by Expo).",
+    "ACCESSIBILITY: Ensure all interactive elements have testID attributes (e.g., testID='submit-report-button'). Note it is testID in React Native, not data-testid.",
+    "STYLING: Use standard NativeWind classes like 'flex-1', 'items-center', 'justify-center', 'bg-white', etc. Avoid complex pseudo-classes (like hover: or active:) if they are not fully supported in your NativeWind setup. Use Pressable or TouchableOpacity for interaction feedback."
+  ]
+}
