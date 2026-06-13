@@ -40,6 +40,11 @@ TWILIO_SID = os.environ.get("TWILIO_ACCOUNT_SID", "")
 TWILIO_TOKEN = os.environ.get("TWILIO_AUTH_TOKEN", "")
 TWILIO_FROM = os.environ.get("TWILIO_PHONE_NUMBER", "")
 
+# Resend (email forwarding to government departments)
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
+RESEND_FROM = os.environ.get("RESEND_FROM", "Cebu Civic Connect <onboarding@resend.dev>")
+RESEND_AUDIT_BCC = os.environ.get("RESEND_AUDIT_BCC", "")
+
 EMERGENT_SESSION_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
 
 # ---------------- App ----------------
@@ -63,6 +68,9 @@ class UserPublic(BaseModel):
     picture: Optional[str] = None
     phone: Optional[str] = None
     auth_provider: str
+    role: str = "citizen"
+    dept_id: Optional[str] = None
+    dept_name: Optional[str] = None
     created_at: datetime
 
 
@@ -178,6 +186,150 @@ async def send_sms(to_phone: str, body: str) -> bool:
         return False
 
 
+async def send_resend_email(to: List[str], subject: str, html: str,
+                             cc: Optional[List[str]] = None,
+                             attachments: Optional[List[dict]] = None,
+                             reply_to: Optional[str] = None) -> dict:
+    """Send email via Resend API. Returns {status, message_id?, error?}."""
+    if not RESEND_API_KEY:
+        logger.info("[EMAIL MOCKED] to=%s subject=%s", to, subject)
+        return {"status": "mocked", "error": "RESEND_API_KEY not configured"}
+    payload: dict = {"from": RESEND_FROM, "to": to, "subject": subject, "html": html}
+    if cc: payload["cc"] = cc
+    if RESEND_AUDIT_BCC: payload["bcc"] = [RESEND_AUDIT_BCC]
+    if reply_to: payload["reply_to"] = reply_to
+    if attachments: payload["attachments"] = attachments
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as hc:
+            r = await hc.post(
+                "https://api.resend.com/emails",
+                headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json"},
+                json=payload,
+            )
+        if r.status_code in (200, 201, 202):
+            data = r.json()
+            return {"status": "sent", "message_id": data.get("id")}
+        return {"status": "failed", "error": f"{r.status_code}: {r.text[:300]}"}
+    except Exception as e:
+        return {"status": "failed", "error": str(e)[:300]}
+
+
+def _strip_data_url(b64: str) -> str:
+    if not b64: return ""
+    if b64.startswith("data:"):
+        comma = b64.find(",")
+        return b64[comma + 1:] if comma >= 0 else ""
+    return b64
+
+
+def _build_dept_email_html(report: dict, dept: dict, reporter: Optional[dict]) -> str:
+    cat = report.get("category", "other").title()
+    title = report.get("title", "")
+    desc = report.get("description", "")
+    addr = report.get("address") or f"{report.get('latitude'):.5f}, {report.get('longitude'):.5f}"
+    lat, lng = report.get("latitude"), report.get("longitude")
+    gmaps = f"https://www.google.com/maps?q={lat},{lng}"
+    when = report.get("created_at")
+    when_s = when.isoformat() if hasattr(when, "isoformat") else str(when)
+    reporter_block = ""
+    if reporter and not report.get("is_anonymous"):
+        rname = reporter.get("name") or ""
+        remail = reporter.get("email") or ""
+        rphone = reporter.get("phone") or "—"
+        reporter_block = f"""
+          <tr><td style="padding:6px 0;color:#64748B;width:140px">Reporter</td><td><strong>{rname}</strong></td></tr>
+          <tr><td style="padding:6px 0;color:#64748B">Email</td><td>{remail}</td></tr>
+          <tr><td style="padding:6px 0;color:#64748B">Phone</td><td>{rphone}</td></tr>
+        """
+    else:
+        reporter_block = """<tr><td style="padding:6px 0;color:#64748B">Reporter</td><td>Anonymous</td></tr>"""
+
+    photo_block = ""
+    if report.get("photo_base64"):
+        # show inline if data URL; attachment is sent separately
+        photo_block = '<p style="margin:16px 0 4px 0;color:#64748B;font-size:13px;">Photo attached (see attachment).</p>'
+
+    return f"""
+<!doctype html>
+<html><body style="margin:0;padding:0;background:#F8FAFC;font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#1E293B;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#F8FAFC;padding:24px 0;">
+    <tr><td align="center">
+      <table width="600" cellpadding="0" cellspacing="0" style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;overflow:hidden;">
+        <tr><td style="background:#08415C;padding:18px 22px;color:#FFFFFF;">
+          <div style="font-size:11px;letter-spacing:0.6px;text-transform:uppercase;opacity:0.85;">Cebu Civic Connect — Citizen Report</div>
+          <div style="font-size:20px;font-weight:800;margin-top:2px;">{title}</div>
+        </td></tr>
+        <tr><td style="padding:18px 22px;">
+          <table width="100%" style="border-collapse:collapse;font-size:13px;">
+            <tr><td style="padding:6px 0;color:#64748B;width:140px;">Department</td><td><strong>{dept.get('name','')}</strong></td></tr>
+            <tr><td style="padding:6px 0;color:#64748B;">Category</td><td>{cat}</td></tr>
+            <tr><td style="padding:6px 0;color:#64748B;">Status</td><td>{report.get('status','pending').upper()}</td></tr>
+            <tr><td style="padding:6px 0;color:#64748B;">Submitted</td><td>{when_s}</td></tr>
+            <tr><td style="padding:6px 0;color:#64748B;">Location</td><td>{addr}<br/><a href="{gmaps}" style="color:#08415C;">Open in Google Maps ↗</a></td></tr>
+            {reporter_block}
+          </table>
+          <div style="margin-top:14px;padding:12px 14px;background:#F1F5F9;border-radius:10px;font-size:13px;line-height:1.55;white-space:pre-wrap;">{desc}</div>
+          {photo_block}
+          <p style="margin-top:18px;font-size:11px;color:#94A3B8;">This message was forwarded automatically by Cebu Civic Connect on behalf of a Cebu resident. Please reply to coordinate with the reporter (CC'd above).</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>
+""".strip()
+
+
+async def forward_report_to_department(report_id: str) -> dict:
+    """Compose and email the report to the assigned department via Resend.
+       Updates report.email_log with delivery status."""
+    r = await db.reports.find_one({"report_id": report_id}, {"_id": 0})
+    if not r:
+        return {"status": "failed", "error": "Report not found"}
+    dept = await db.departments.find_one({"dept_id": r.get("department_id")}, {"_id": 0})
+    if not dept or not dept.get("email"):
+        return {"status": "skipped", "error": "Department email not configured"}
+
+    reporter = None
+    if r.get("reporter_id"):
+        reporter = await db.users.find_one({"user_id": r["reporter_id"]}, {"_id": 0})
+
+    cc: List[str] = []
+    if reporter and reporter.get("email") and not r.get("is_anonymous"):
+        cc.append(reporter["email"])
+
+    attachments = []
+    if r.get("photo_base64"):
+        b64 = _strip_data_url(r["photo_base64"])
+        if b64:
+            attachments.append({"filename": f"report-{report_id}.jpg", "content": b64})
+
+    subject = f"[Cebu Civic Connect] {r.get('category','').title()} report — {r.get('title','')[:80]}"
+    html = _build_dept_email_html(r, dept, reporter)
+    reply_to = reporter.get("email") if (reporter and not r.get("is_anonymous")) else None
+
+    result = await send_resend_email(
+        to=[dept["email"]],
+        subject=subject,
+        html=html,
+        cc=cc or None,
+        attachments=attachments or None,
+        reply_to=reply_to,
+    )
+    entry = {
+        "at": utcnow(),
+        "to": dept["email"],
+        "cc": cc,
+        "status": result.get("status"),
+        "message_id": result.get("message_id"),
+        "error": result.get("error"),
+    }
+    await db.reports.update_one(
+        {"report_id": report_id},
+        {"$push": {"email_log": entry}, "$set": {"last_email_status": result.get("status")}},
+    )
+    return result
+
+
 async def notify_user(user_id: str, title: str, body: str, report_id: Optional[str] = None):
     """Create in-app notification and optionally SMS the user."""
     notif = {
@@ -222,6 +374,9 @@ def user_public_dict(u: dict) -> dict:
         "picture": u.get("picture"),
         "phone": u.get("phone"),
         "auth_provider": u.get("auth_provider", "local"),
+        "role": u.get("role", "citizen"),
+        "dept_id": u.get("dept_id"),
+        "dept_name": u.get("dept_name"),
         "created_at": u["created_at"],
     }
 
@@ -278,6 +433,9 @@ async def register(req: RegisterRequest):
         "phone": (req.phone or "").strip() or None,
         "password_hash": hash_password(req.password),
         "auth_provider": "local",
+        "role": "citizen",
+        "dept_id": None,
+        "dept_name": None,
         "picture": None,
         "created_at": utcnow(),
     }
@@ -418,6 +576,8 @@ def report_public(r: dict, current_user_id: Optional[str] = None) -> dict:
         "has_upvoted": (current_user_id in upvotes) if current_user_id else False,
         "comment_count": r.get("comment_count", 0),
         "status_history": r.get("status_history", []),
+        "email_log": r.get("email_log", []),
+        "last_email_status": r.get("last_email_status"),
         "created_at": r["created_at"],
         "updated_at": r.get("updated_at", r["created_at"]),
     }
@@ -534,26 +694,99 @@ async def toggle_upvote(report_id: str, user: dict = Depends(get_current_user)):
 
 @api.patch("/reports/{report_id}/status")
 async def update_status(report_id: str, req: ReportStatusUpdate, user: dict = Depends(get_current_user)):
-    """For demo: any authenticated user can simulate status updates (e.g., dept). In production gate by role."""
+    """Status updates allowed by:
+       - The reporter (citizen self-track)
+       - Dept staff assigned to the same department as the report
+    """
     r = await db.reports.find_one({"report_id": report_id}, {"_id": 0})
     if not r:
         raise HTTPException(status_code=404, detail="Report not found")
+
+    role = user.get("role", "citizen")
+    is_reporter = r.get("reporter_id") == user["user_id"]
+    is_assigned_staff = role == "dept_staff" and user.get("dept_id") == r.get("department_id")
+    if not (is_reporter or is_assigned_staff):
+        raise HTTPException(status_code=403, detail="Only the reporter or the assigned department can update this report")
+
     now = utcnow()
-    entry = {"status": req.status, "note": req.note or "", "at": now, "by": user["user_id"]}
+    actor_label = user.get("dept_name") if is_assigned_staff else (user.get("name") or "Reporter")
+    entry = {
+        "status": req.status,
+        "note": req.note or "",
+        "at": now,
+        "by": user["user_id"],
+        "by_name": actor_label,
+        "by_role": role,
+    }
     await db.reports.update_one(
         {"report_id": report_id},
         {"$set": {"status": req.status, "updated_at": now}, "$push": {"status_history": entry}},
     )
-    # Notify reporter
-    if r.get("reporter_id"):
+    # Notify reporter (skip if reporter is the one updating)
+    if r.get("reporter_id") and r["reporter_id"] != user["user_id"]:
         await notify_user(
             r["reporter_id"],
             f"Report {req.status.replace('_', ' ').title()}",
-            f"'{r['title']}' is now {req.status.upper()}." + (f" Note: {req.note}" if req.note else ""),
+            f"{actor_label} marked '{r['title']}' as {req.status.upper()}."
+            + (f" Note: {req.note}" if req.note else ""),
             report_id=report_id,
         )
     fresh = await db.reports.find_one({"report_id": report_id}, {"_id": 0})
     return report_public(fresh, user["user_id"])
+
+
+@api.post("/reports/{report_id}/resend-email")
+async def resend_email(report_id: str, user: dict = Depends(get_current_user)):
+    r = await db.reports.find_one({"report_id": report_id}, {"_id": 0})
+    if not r:
+        raise HTTPException(status_code=404, detail="Report not found")
+    # Only the reporter or dept staff for the assigned dept may resend
+    role = user.get("role", "citizen")
+    is_reporter = r.get("reporter_id") == user["user_id"]
+    is_assigned_staff = role == "dept_staff" and user.get("dept_id") == r.get("department_id")
+    if not (is_reporter or is_assigned_staff):
+        raise HTTPException(status_code=403, detail="Not allowed")
+    result = await forward_report_to_department(report_id)
+    fresh = await db.reports.find_one({"report_id": report_id}, {"_id": 0})
+    return {"result": result, "report": report_public(fresh, user["user_id"])}
+
+
+# ---------------- Department Staff ----------------
+async def require_dept_staff(user: dict = Depends(get_current_user)) -> dict:
+    if user.get("role") != "dept_staff" or not user.get("dept_id"):
+        raise HTTPException(status_code=403, detail="Department staff only")
+    return user
+
+
+@api.get("/dept/reports")
+async def dept_inbox(
+    status_: Optional[str] = Query(None, alias="status"),
+    limit: int = 200,
+    user: dict = Depends(require_dept_staff),
+):
+    q: dict = {"department_id": user["dept_id"]}
+    if status_ and status_ != "all":
+        q["status"] = status_
+    cur = db.reports.find(q, {"_id": 0}).sort("created_at", -1).limit(limit)
+    items = await cur.to_list(limit)
+    return [report_public(r, user["user_id"]) for r in items]
+
+
+@api.get("/dept/stats")
+async def dept_stats(user: dict = Depends(require_dept_staff)):
+    dept_id = user["dept_id"]
+    total = await db.reports.count_documents({"department_id": dept_id})
+    pending = await db.reports.count_documents({"department_id": dept_id, "status": "pending"})
+    in_progress = await db.reports.count_documents({"department_id": dept_id, "status": "in_progress"})
+    resolved = await db.reports.count_documents({"department_id": dept_id, "status": "resolved"})
+    return {
+        "dept_id": dept_id,
+        "dept_name": user.get("dept_name"),
+        "total": total,
+        "pending": pending,
+        "in_progress": in_progress,
+        "resolved": resolved,
+    }
 
 
 # ---------------- Comments ----------------
@@ -640,14 +873,14 @@ async def root():
 
 # ---------------- Seed ----------------
 CEBU_DEPARTMENTS = [
-    {"dept_id": "lgu-cebu-city", "name": "Cebu City LGU", "type": "lgu", "description": "Cebu City Government — General civic concerns, sanitation, public works.", "contact": "(032) 411-1111", "center": {"lat": 10.3157, "lng": 123.8854}},
-    {"dept_id": "dpwh-cebu", "name": "DPWH Cebu", "type": "national", "description": "Department of Public Works and Highways — Roads & bridges.", "contact": "(032) 253-4806", "center": {"lat": 10.3157, "lng": 123.8854}},
-    {"dept_id": "mcwd", "name": "Metro Cebu Water District", "type": "utility", "description": "Water supply and pipe-related issues in Metro Cebu.", "contact": "(032) 269-6311", "center": {"lat": 10.3157, "lng": 123.8854}},
-    {"dept_id": "pnp-cebu", "name": "PNP Cebu City", "type": "police", "description": "Philippine National Police — Crime & safety incidents.", "contact": "166", "center": {"lat": 10.3157, "lng": 123.8854}},
-    {"dept_id": "denr-r7", "name": "DENR Region 7", "type": "national", "description": "Environment & Natural Resources — Pollution & environmental concerns.", "contact": "(032) 412-1331", "center": {"lat": 10.3157, "lng": 123.8854}},
-    {"dept_id": "brgy-lahug", "name": "Barangay Lahug", "type": "barangay", "description": "Barangay Lahug Hall.", "contact": "(032) 232-2424", "center": {"lat": 10.3354, "lng": 123.8946}},
-    {"dept_id": "brgy-mabolo", "name": "Barangay Mabolo", "type": "barangay", "description": "Barangay Mabolo Hall.", "contact": "(032) 232-9999", "center": {"lat": 10.3231, "lng": 123.9085}},
-    {"dept_id": "brgy-guadalupe", "name": "Barangay Guadalupe", "type": "barangay", "description": "Barangay Guadalupe Hall.", "contact": "(032) 256-1234", "center": {"lat": 10.3268, "lng": 123.8722}},
+    {"dept_id": "lgu-cebu-city", "name": "Cebu City LGU", "type": "lgu", "description": "Cebu City Government — General civic concerns, sanitation, public works.", "contact": "(032) 411-1111", "email": "cebucitygovph@gmail.com", "center": {"lat": 10.3157, "lng": 123.8854}},
+    {"dept_id": "dpwh-cebu", "name": "DPWH Cebu", "type": "national", "description": "Department of Public Works and Highways — Roads & bridges.", "contact": "(032) 253-4806", "email": "feedback.r7@dpwh.gov.ph", "center": {"lat": 10.3157, "lng": 123.8854}},
+    {"dept_id": "mcwd", "name": "Metro Cebu Water District", "type": "utility", "description": "Water supply and pipe-related issues in Metro Cebu.", "contact": "(032) 269-6311", "email": "customer.service@mcwd.gov.ph", "center": {"lat": 10.3157, "lng": 123.8854}},
+    {"dept_id": "pnp-cebu", "name": "PNP Cebu City", "type": "police", "description": "Philippine National Police — Crime & safety incidents.", "contact": "166", "email": "pnpcebucity@gmail.com", "center": {"lat": 10.3157, "lng": 123.8854}},
+    {"dept_id": "denr-r7", "name": "DENR Region 7", "type": "national", "description": "Environment & Natural Resources — Pollution & environmental concerns.", "contact": "(032) 412-1331", "email": "r7@denr.gov.ph", "center": {"lat": 10.3157, "lng": 123.8854}},
+    {"dept_id": "brgy-lahug", "name": "Barangay Lahug", "type": "barangay", "description": "Barangay Lahug Hall.", "contact": "(032) 232-2424", "email": "brgylahug.cebucity@gmail.com", "center": {"lat": 10.3354, "lng": 123.8946}},
+    {"dept_id": "brgy-mabolo", "name": "Barangay Mabolo", "type": "barangay", "description": "Barangay Mabolo Hall.", "contact": "(032) 232-9999", "email": "brgymabolo.cebucity@gmail.com", "center": {"lat": 10.3231, "lng": 123.9085}},
+    {"dept_id": "brgy-guadalupe", "name": "Barangay Guadalupe", "type": "barangay", "description": "Barangay Guadalupe Hall.", "contact": "(032) 256-1234", "email": "brgyguadalupe.cebucity@gmail.com", "center": {"lat": 10.3268, "lng": 123.8722}},
 ]
 
 
@@ -710,9 +943,44 @@ async def on_startup():
     await db.notifications.create_index([("user_id", 1), ("created_at", -1)])
     await db.departments.create_index("dept_id", unique=True)
 
-    # seed departments
+    # seed departments (upsert with newest fields like email)
     for d in CEBU_DEPARTMENTS:
-        await db.departments.update_one({"dept_id": d["dept_id"]}, {"$setOnInsert": d}, upsert=True)
+        await db.departments.update_one(
+            {"dept_id": d["dept_id"]},
+            {"$set": {k: v for k, v in d.items() if k != "dept_id"}, "$setOnInsert": {"dept_id": d["dept_id"]}},
+            upsert=True,
+        )
+
+    # seed department staff accounts (one per major dept) — they log in to the dept dashboard
+    dept_staff_seeds = [
+        ("dpwh@cebu.gov.ph",  "dpwh-cebu",       "Engr. Rosa Mendoza",   "DPWH Cebu Officer"),
+        ("mcwd@cebu.gov.ph",  "mcwd",            "Carlo Tan",            "MCWD Field Coordinator"),
+        ("pnp@cebu.gov.ph",   "pnp-cebu",        "Lt. Marco Reyes",      "PNP Cebu Desk Officer"),
+        ("lgu@cebu.gov.ph",   "lgu-cebu-city",   "Maria Cruz",           "Cebu City Hall Officer"),
+        ("denr@cebu.gov.ph",  "denr-r7",         "Liza Tagaro",          "DENR-7 Coordinator"),
+        ("lahug@cebu.gov.ph", "brgy-lahug",      "Kap. Pedro Alegado",   "Brgy. Lahug Kapitan"),
+    ]
+    for email, dept_id, full_name, _title in dept_staff_seeds:
+        dept = await db.departments.find_one({"dept_id": dept_id}, {"_id": 0})
+        if not dept:
+            continue
+        await db.users.update_one(
+            {"email": email},
+            {"$setOnInsert": {
+                "user_id": new_id("u"),
+                "email": email,
+                "name": full_name,
+                "phone": None,
+                "password_hash": hash_password("dept1234"),
+                "auth_provider": "local",
+                "role": "dept_staff",
+                "dept_id": dept_id,
+                "dept_name": dept["name"],
+                "picture": None,
+                "created_at": utcnow(),
+            }},
+            upsert=True,
+        )
 
     # seed demo user + reports if none exist
     count = await db.reports.count_documents({})
@@ -726,6 +994,9 @@ async def on_startup():
                 "phone": None,
                 "password_hash": hash_password("demo1234"),
                 "auth_provider": "local",
+                "role": "citizen",
+                "dept_id": None,
+                "dept_name": None,
                 "picture": None,
                 "created_at": utcnow(),
             }

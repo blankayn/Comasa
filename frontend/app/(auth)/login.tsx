@@ -31,7 +31,8 @@ export default function LoginScreen() {
     setLoading(true);
     try {
       await signIn(email.trim(), password);
-      router.replace("/(tabs)");
+      // routing handled by index.tsx based on role
+      router.replace("/");
     } catch (e: unknown) {
       const detail = (e && typeof e === "object" && "detail" in e) ? String((e as { detail: string }).detail) : "Login failed";
       setError(detail);
@@ -45,7 +46,7 @@ export default function LoginScreen() {
     setGoogleLoading(true);
     try {
       await signInWithGoogle();
-      router.replace("/(tabs)");
+      router.replace("/");
     } catch (e: unknown) {
       const detail = (e && typeof e === "object" && "detail" in e) ? String((e as { detail: string }).detail) : "Google sign-in failed";
       setError(detail);

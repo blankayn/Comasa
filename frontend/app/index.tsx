@@ -15,7 +15,7 @@ export default function Index() {
   const { user } = useAuth();
 
   if (user) {
-    return <Redirect href="/(tabs)" />;
+    return <Redirect href={user.role === "dept_staff" ? "/(dept)" : "/(tabs)"} />;
   }
 
   return (
