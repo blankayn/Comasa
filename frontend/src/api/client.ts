@@ -66,6 +66,9 @@ export type User = {
   picture?: string | null;
   phone?: string | null;
   auth_provider: string;
+  role: "citizen" | "dept_staff";
+  dept_id?: string | null;
+  dept_name?: string | null;
   created_at: string;
 };
 
@@ -93,7 +96,7 @@ export type Report = {
   upvote_count: number;
   has_upvoted: boolean;
   comment_count: number;
-  status_history: { status: ReportStatus; note?: string; at: string }[];
+  status_history: { status: ReportStatus; note?: string; at: string; by?: string; by_name?: string; by_role?: string }[];
   created_at: string;
   updated_at: string;
 };

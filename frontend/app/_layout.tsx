@@ -18,7 +18,7 @@ import { colors } from "@/src/theme";
 SplashScreen.preventAutoHideAsync();
 
 function Root() {
-  const { loading } = useAuth();
+  const { loading, user } = useAuth();
   if (loading) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg }}>
@@ -31,6 +31,7 @@ function Root() {
       <Stack.Screen name="index" />
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="(dept)" />
       <Stack.Screen name="report/[id]" options={{ presentation: "card" }} />
       <Stack.Screen name="notifications" options={{ presentation: "card" }} />
       <Stack.Screen name="submit" options={{ presentation: "modal" }} />
